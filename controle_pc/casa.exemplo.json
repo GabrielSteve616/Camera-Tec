@@ -1,0 +1,11 @@
+{
+  "home_assistant": {
+    "url": "http://homeassistant.local:8123",
+    "token": "COLE_AQUI_O_TOKEN_DE_LONGA_DURACAO"
+  },
+  "dispositivos": [
+    { "nome": "luz da sala", "entity_id": "light.sala" },
+    { "nome": "luz do quarto", "entity_id": "light.quarto" },
+    { "nome": "ventilador", "entity_id": "switch.ventilador" }
+  ]
+}

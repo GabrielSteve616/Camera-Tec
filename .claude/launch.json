@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "maos-teste",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8773"],
+      "port": 8773
+    }
+  ]
+}

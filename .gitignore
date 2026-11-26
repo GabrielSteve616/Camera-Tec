@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+
+# segredos e dados locais (nunca vão para o repositório)
+controle_pc/casa.json
+.env
+
+# baixados/gerados automaticamente
+controle_pc/hand_landmarker.task
+vendor/
+logs/
+
+# arquivos temporários de teste
+_teste_temp.html
+
+# configurações locais do editor/assistente
+.claude/settings.local.json

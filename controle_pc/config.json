@@ -1,0 +1,7 @@
+{
+  "velocidade": 1.2,
+  "suavidade": 0.35,
+  "pinca": 1.3,
+  "clique": "pinca",
+  "ia": "chatgpt"
+}
