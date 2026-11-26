@@ -3,7 +3,7 @@
 Controle o computador, objetos 3D, painéis e muito mais **com as mãos, pela webcam** — sem tocar em nada.
 Tudo roda no seu computador: a câmera é processada localmente e nenhuma imagem sai daqui sem você pedir.
 
-**Versão 2.0.0** · Windows 10/11 · Chrome ou Edge · webcam comum
+**Versão 2.1.0** · Windows 10/11 · Chrome ou Edge · webcam comum
 
 ---
 
@@ -50,6 +50,15 @@ O anel em volta do cursor enche conforme você fecha os dedos: mostra quanto fal
 | F | Física | crie e jogue objetos com gravidade |
 
 Na barra: **Visão de análise**, **Comandos de voz**, **Teclado no ar**, **Sons**. Tecla **H** = comandos da aba atual.
+
+## Modo offline
+
+Dê dois cliques em **`Preparar modo offline.bat`** (uma vez, ~70 MB). Ele baixa para a pasta `vendor/` todas as bibliotecas
+e modelos (3D, IA da mão/rosto/objetos, leitor de texto em português, PDF, QR code, física, texturas e fontes),
+com o SHA-256 de cada arquivo registrado em `vendor/manifesto.json`. Depois disso o servidor entrega as cópias locais sozinho
+e o app **abre e funciona sem internet**. Sem a pasta `vendor/`, tudo continua funcionando pela internet.
+
+Continuam precisando de internet, por natureza: clima do Globo, análise com IA, sites/YouTube/mapas nos painéis e comandos de voz.
 
 ## Análise com IA (opcional)
 
@@ -101,5 +110,6 @@ logs/                  registro de erros (criado sozinho; fora do Git)
 - Recursos extras usam a API `window.MNA` (veja o fim de `maos_no_ar.html`): `registrarModo`, `aoQuadro`, `aoDesenhar`, `maosVirtuais`, `acaoPC`…
   Cada recurso roda isolado: se um falhar, o resto do app continua.
 - Rastreio: MediaPipe Hand Landmarker + filtro One Euro + previsão de movimento + identidade estável das mãos + tolerância a falhas curtas.
-- Testes: `Testar.bat` (21 testes: gestos, filtro, câmera, segurança do servidor, ações, sistema, casa).
+- Testes: `Testar.bat` (22 testes: gestos, filtro, câmera, segurança do servidor, modo offline, ações, sistema, casa).
+- Modo offline: `controle_pc/baixar_offline.py` (versões fixas) + troca de endereços no servidor (`trocas_offline`).
 - Histórico de mudanças: [CHANGELOG.md](CHANGELOG.md).

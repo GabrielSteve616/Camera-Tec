@@ -183,9 +183,16 @@ def ativar(hwnd):
 
 # ================= mão =================
 def baixar_modelo():
-    if not os.path.exists(MODEL_PATH):
-        print("Baixando modelo de mão (~8 MB)...")
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+    if os.path.exists(MODEL_PATH):
+        return
+    # modo offline: usa a cópia que o baixar_offline.py guardou em vendor/
+    local = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vendor", "modelos", "hand_landmarker.task")
+    if os.path.exists(local):
+        import shutil
+        shutil.copyfile(local, MODEL_PATH)
+        return
+    print("Baixando modelo de mão (~8 MB)...")
+    urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
 
 
 def dist(a, b):

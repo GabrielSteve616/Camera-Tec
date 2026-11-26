@@ -67,13 +67,68 @@ log = registro.obter("servidor")
 HOSTS_OK = {f"localhost:{PORTA}", f"127.0.0.1:{PORTA}", "localhost", "127.0.0.1"}
 # só estes arquivos podem ser baixados pelo navegador (o resto — código Python, casa.json
 # com o token, .git, logs — nunca sai do servidor)
-ESTATICOS = re.compile(r"^/(maos_no_ar\.html|recursos/[\w.-]+\.(js|css)|vendor/[\w./-]+\.(js|mjs|css|wasm|task|tflite|data|json|jpg|png|traineddata\.gz))$")
+ESTATICOS = re.compile(r"^/(maos_no_ar\.html|recursos/[\w.-]+\.(js|css)|vendor/(?!.*\.\.)[\w./-]+\.(js|mjs|css|wasm|task|tflite|data|json|jpg|png|woff2|gz))$")
 _ultimos_logs = []
+
+# ---- modo offline: com vendor/ baixado (baixar_offline.py), a página e os recursos são entregues com os
+# endereços da internet trocados pelas cópias locais. Sem vendor/, tudo funciona como antes (pela internet).
+VENDOR = os.path.join(RAIZ, "vendor")
+_offline = {"mtime": None, "trocas": []}
+
+
+def trocas_offline():
+    caminho = os.path.join(VENDOR, "manifesto.json")
+    try:
+        mt = os.path.getmtime(caminho)
+    except OSError:
+        return []
+    if mt != _offline["mtime"]:
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                todas = json.load(f).get("trocas", {})
+            # só troca o que realmente foi baixado (download incompleto continua usando a internet no resto)
+            ok = [(cdn, local) for cdn, local in todas.items()
+                  if os.path.exists(os.path.join(RAIZ, *local.strip("/").split("/")))]
+            _offline.update(mtime=mt, trocas=sorted(ok, key=lambda t: -len(t[0])))
+            log.info("modo offline: %d de %d bibliotecas locais", len(ok), len(todas))
+        except (OSError, ValueError) as e:
+            log.warning("manifesto do modo offline com problema: %s", e)
+            _offline.update(mtime=mt, trocas=[])
+    return _offline["trocas"]
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # tipos certos para módulos, WebAssembly, modelos e fontes (o Windows nem sempre conhece)
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript",
+                      ".wasm": "application/wasm", ".task": "application/octet-stream", ".tflite": "application/octet-stream",
+                      ".woff2": "font/woff2", ".gz": "application/gzip", ".json": "application/json"}
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=RAIZ, **kw)
+
+    def _entregar_offline(self, caminho):
+        """Página/recurso com os endereços da internet trocados pelos locais (modo offline)."""
+        trocas = trocas_offline()
+        if not trocas:
+            return False
+        arquivo = os.path.join(RAIZ, *caminho.strip("/").split("/"))
+        try:
+            with open(arquivo, encoding="utf-8") as f:
+                texto = f.read()
+        except OSError:
+            return False
+        base = "http://" + self.headers.get("Host", f"localhost:{PORTA}")
+        for cdn, local in trocas:
+            texto = texto.replace(cdn, base + local)
+        if caminho.endswith(".html"):
+            texto = texto.replace("<head>", "<head><script>window.MNA_OFFLINE = true;</script>", 1)
+        corpo = texto.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", ("text/html" if caminho.endswith(".html") else "text/css" if caminho.endswith(".css") else "text/javascript") + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+        return True
 
     def log_message(self, *a):
         pass
@@ -87,7 +142,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        if not self.path.startswith("/api/"):
+        if self.path.startswith("/vendor/"):
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")   # bibliotecas com versão fixa
+        elif not self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-cache")   # sempre a versão nova depois de atualizar
         super().end_headers()
 
@@ -123,6 +180,8 @@ class Handler(SimpleHTTPRequestHandler):
             caminho = "/maos_no_ar.html"
         if not caminho.startswith("/api/") and not ESTATICOS.match(caminho):
             return self.send_error(404)
+        if (caminho == "/maos_no_ar.html" or caminho.startswith("/recursos/")) and self._entregar_offline(caminho):
+            return
         if self.path.startswith("/api/pc/status"):
             return self.responder({"rodando": rodando(), **controle["estado"]})
         if self.path.startswith("/api/pc/config"):

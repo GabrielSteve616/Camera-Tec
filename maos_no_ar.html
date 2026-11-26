@@ -2813,7 +2813,10 @@ async function carregarOCR() {
     s.onload = ok; s.onerror = () => erro(new Error('sem internet para baixar o leitor de texto'));
     document.head.appendChild(s);
   });
-  ocrWorker = await window.Tesseract.createWorker('por', 1, { logger: m => { if (m.status === 'recognizing text') ocrProgresso?.(m.progress); } });
+  // modo offline: o servidor marca a página e o leitor usa o núcleo e o português baixados em vendor/
+  const local = window.MNA_OFFLINE ? { workerPath: location.origin + '/vendor/tesseract/worker.min.js', corePath: location.origin + '/vendor/tesseract/core',
+                                      langPath: location.origin + '/vendor/tesseract/lang' } : {};
+  ocrWorker = await window.Tesseract.createWorker('por', 1, { ...local, logger: m => { if (m.status === 'recognizing text') ocrProgresso?.(m.progress); } });
   return ocrWorker;
 }
 function numeroBr(s) {

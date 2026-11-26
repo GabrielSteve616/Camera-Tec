@@ -1,5 +1,13 @@
 # Histórico de mudanças
 
+## 2.1.0 — modo offline
+- `Preparar modo offline.bat` baixa uma vez (~70 MB, 595 arquivos, versões fixas, SHA-256 registrado) todas as bibliotecas,
+  modelos de IA, dados do leitor de texto em português, texturas e fontes para `vendor/`.
+- O servidor passa a entregar as cópias locais automaticamente (sem mudar o código do app); sem `vendor/`, tudo segue pela internet.
+- Verificado: com o modo offline, nenhum pedido vai para CDNs; os 3 modelos de IA, o leitor de texto (lendo acentos), o 3D,
+  o PDF, o QR code, a física, as texturas e as fontes carregam do computador.
+- Controle do PC usa o modelo local da mão quando existir. Bibliotecas locais com cache longo (abrem mais rápido).
+
 ## 2.0.0 — revisão de qualidade
 
 ### Novo

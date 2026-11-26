@@ -69,6 +69,19 @@ class TestServidor(unittest.TestCase):
         r, _ = self.pedir("POST", "/api/pc/config", cab={"X-Maos-No-Ar": "1"}, corpo=json.dumps({"clique": "virus"}).encode())
         self.assertEqual(r.status, 400)
 
+    def test_modo_offline_troca_enderecos(self):
+        if not servidor.trocas_offline():
+            self.skipTest("modo offline não baixado neste PC (vendor/)")
+        _, html = self.pedir("GET", "/")
+        html = html.decode("utf-8")
+        self.assertIn("window.MNA_OFFLINE = true", html)
+        self.assertIn(f"http://localhost:{PORTA}/vendor/three/build/three.module.js", html)
+        self.assertNotIn("cdn.jsdelivr.net/npm/three@", html)
+        r, _ = self.pedir("GET", "/vendor/mediapipe/wasm/vision_wasm_internal.wasm")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.getheader("Content-Type"), "application/wasm")
+        self.assertEqual(self.pedir("GET", "/vendor/../controle_pc/casa.exemplo.json")[0].status, 404)
+
     def test_status_e_sistema(self):
         self.assertIn("rodando", json.loads(self.pedir("GET", "/api/pc/status")[1]))
         s = json.loads(self.pedir("GET", "/api/sistema")[1])
