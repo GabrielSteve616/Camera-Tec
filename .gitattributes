@@ -1,0 +1,4 @@
+# quebras de linha consistentes (LF no repositório; .bat com CRLF, como o Windows espera)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.task binary

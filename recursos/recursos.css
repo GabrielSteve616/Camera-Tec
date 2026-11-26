@@ -86,6 +86,40 @@ body.ar.mode-3d #video { opacity: 1 !important; }
 body.ar.mode-3d #holo { display: none; }
 #arVirar[hidden] { display: none; }
 
+/* ---- sobre ---- */
+#sobre { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; width: min(520px, calc(100vw - 32px)); max-height: 80vh; overflow: auto;
+  padding: 16px 20px; border-radius: 18px; background: rgba(8,13,22,.98); border: 1px solid var(--accent); box-shadow: 0 30px 80px rgba(0,0,0,.6); font-size: 14px; line-height: 1.5; }
+#sobre[hidden] { display: none; }
+#sobre header { display: flex; justify-content: space-between; align-items: center; }
+#sobre header b { font-family: Rajdhani, Inter, sans-serif; font-size: 22px; } #sobre header small { color: var(--accent); font-size: 13px; margin-left: 6px; }
+#sobre header button { width: 34px; height: 34px; padding: 0; font-size: 18px; }
+#sobre h4 { margin: 12px 0 4px; color: var(--accent); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+#sobre ul { margin: 0; padding-left: 18px; color: var(--muted); } #sobre code { color: #dff8ff; }
+
+/* ---- criar (montar / esculpir) ---- */
+body.mode-criar #panels { display: none; }
+body.mode-criar #video { opacity: .1 !important; }
+.cr-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.cr-modos button { padding: 10px 6px; font-weight: 700; }
+#crCard .secao { margin: 8px 0 4px; }
+#crMontar[hidden], #crEsculpir[hidden], #crCard button[hidden] { display: none; }
+.cr-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.cr-grade button { padding: 7px 4px; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cr-grade button small { font-size: 10px; color: var(--muted); } .cr-grade button.on small { color: #02121a; }
+.cr-ferr, .cr-acoes { grid-template-columns: repeat(3, 1fr); } .cr-pincel { grid-template-columns: repeat(3, 1fr); } .cr-acab { grid-template-columns: repeat(5, 1fr); }
+.cr-acab button { font-size: 11px; }
+.cr-cores { display: flex; flex-wrap: wrap; gap: 6px; }
+.cr-cores button { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid rgba(255,255,255,.25); }
+.cr-cores button.on { box-shadow: 0 0 0 2px #05070c, 0 0 0 4px var(--c); border-color: #fff; }
+.cr-largo { width: 100%; margin-top: 8px; }
+.cr-acoes { margin-top: 10px; }
+.cr-check { display: flex; gap: 6px; align-items: center; font-size: 12.5px; margin-top: 6px; color: var(--muted); }
+#crInfo { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+#crLixeira { position: fixed; left: 50%; bottom: -80px; transform: translateX(-50%); z-index: 5; padding: 16px 28px; border-radius: 18px; font-size: 17px; font-weight: 700;
+  background: rgba(255,92,108,.18); border: 2px dashed var(--danger); pointer-events: none; transition: bottom .2s, background .15s; }
+body.cr-arrastando #crLixeira { bottom: 22px; }
+#crLixeira.ativa { background: var(--danger); }
+
 /* ---- treino guiado ---- */
 #treinoCard { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 9; width: min(560px, calc(100vw - 280px)); padding: 14px 16px;
   border-radius: 18px; background: rgba(8,13,22,.97); border: 1px solid var(--accent); box-shadow: 0 20px 60px rgba(0,0,0,.6); }

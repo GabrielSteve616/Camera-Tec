@@ -42,7 +42,7 @@ def iniciar():
                 controle_mao.rodar(parar, estado)
             except Exception as e:  # mostra o erro na página
                 estado["erro"] = str(e)
-                print("Erro no controle:", e)
+                log.exception("erro no controle do PC")
 
         controle.update(parar=parar, estado=estado, thread=threading.Thread(target=alvo, daemon=True))
         controle["thread"].start()
@@ -57,12 +57,50 @@ def parar():
         t.join(timeout=5)  # espera soltar a câmera
 
 
+import re  # noqa: E402
+import time  # noqa: E402
+import registro  # noqa: E402
+
+log = registro.obter("servidor")
+# o servidor só responde a pedidos feitos para estes nomes: bloqueia o ataque em que um site
+# malicioso "aponta" o próprio domínio para 127.0.0.1 (DNS rebinding) para ler a página/API.
+HOSTS_OK = {f"localhost:{PORTA}", f"127.0.0.1:{PORTA}", "localhost", "127.0.0.1"}
+# só estes arquivos podem ser baixados pelo navegador (o resto — código Python, casa.json
+# com o token, .git, logs — nunca sai do servidor)
+ESTATICOS = re.compile(r"^/(maos_no_ar\.html|recursos/[\w.-]+\.(js|css)|vendor/[\w./-]+\.(js|mjs|css|wasm|task|tflite|data|json|jpg|png|traineddata\.gz))$")
+_ultimos_logs = []
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=RAIZ, **kw)
 
     def log_message(self, *a):
         pass
+
+    def log_error(self, formato, *args):
+        log.info("http: " + formato, *args)   # 404 de ícone etc. é normal: só no arquivo, não na tela
+
+    def end_headers(self):
+        # proteção básica em todas as respostas
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")   # sempre a versão nova depois de atualizar
+        super().end_headers()
+
+    def _host_ok(self):
+        if (self.headers.get("Host") or "").lower() in HOSTS_OK:
+            return True
+        log.warning("pedido recusado: Host %r", self.headers.get("Host"))
+        self.send_error(403, "Host não permitido")
+        return False
+
+    def do_HEAD(self):
+        if self._host_ok():
+            super().do_HEAD()
 
     def responder(self, dados):
         corpo = json.dumps(dados).encode()
@@ -77,9 +115,14 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(404)   # não mostra a lista de arquivos
 
     def do_GET(self):
+        if not self._host_ok():
+            return
         caminho, _, consulta = self.path.partition("?")
         if caminho in ("/", "/index.html"):
             self.path = "/maos_no_ar.html" + ("?" + consulta if consulta else "")
+            caminho = "/maos_no_ar.html"
+        if not caminho.startswith("/api/") and not ESTATICOS.match(caminho):
+            return self.send_error(404)
         if self.path.startswith("/api/pc/status"):
             return self.responder({"rodando": rodando(), **controle["estado"]})
         if self.path.startswith("/api/pc/config"):
@@ -99,9 +142,24 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if not self._host_ok():
+            return
         # cabeçalho próprio: outros sites não conseguem enviar (o navegador bloqueia sem CORS)
         if self.headers.get("X-Maos-No-Ar") != "1":
             return self.send_error(403)
+        if self.path == "/api/log":
+            # erros da página: vão para logs/maos.log (no máximo 30 por minuto)
+            agora = time.time()
+            _ultimos_logs[:] = [t for t in _ultimos_logs if agora - t < 60]
+            if len(_ultimos_logs) < 30:
+                _ultimos_logs.append(agora)
+                try:
+                    n = min(int(self.headers.get("Content-Length", 0)), 4096)
+                    p = json.loads(self.rfile.read(n) or b"{}")
+                    log.error("página: %s | %s", str(p.get("msg", ""))[:500], str(p.get("onde", ""))[:300])
+                except (ValueError, TypeError):
+                    pass
+            return self.responder({"ok": True})
         if self.path == "/api/pc/start":
             iniciar()
             return self.responder({"rodando": True})
@@ -126,6 +184,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 resultado = modulo.analisar(pedido.get("imagem", ""), str(pedido.get("contexto", "")))
             except Exception as e:  # nunca derruba o servidor por causa da análise
+                log.exception("falha na análise com IA")
                 resultado = {"erro": "Falha inesperada na análise: " + str(e)[:160]}
             return self.responder(resultado)
         if self.path == "/api/pc/config":

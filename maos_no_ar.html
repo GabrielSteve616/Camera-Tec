@@ -4,6 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mãos no Ar</title>
+<script>
+  // Proteção contra erros: qualquer falha inesperada vira um aviso discreto (o app continua),
+  // vai para o console e para logs/maos.log (quando aberto pelo .bat). No máximo 1 aviso a cada 8 s.
+  (() => {
+    let ultimoAviso = 0, enviados = 0;
+    const relatar = (msg, onde) => {
+      console.error('[Mãos no Ar]', msg, onde || '');
+      if (enviados++ < 20 && location.protocol.startsWith('http')) fetch('/api/log', { method: 'POST', headers: { 'X-Maos-No-Ar': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ msg: String(msg).slice(0, 500), onde: String(onde || '').slice(0, 300) }) }).catch(() => {});
+      const agora = Date.now(); if (agora - ultimoAviso < 8000) return; ultimoAviso = agora;
+      const s = document.getElementById('status');
+      if (s) s.textContent = '⚠ Algo deu errado numa parte do app — o resto continua funcionando (detalhes em logs/maos.log)';
+    };
+    addEventListener('error', e => relatar(e.message, (e.filename || '').split('/').pop() + ':' + e.lineno));
+    addEventListener('unhandledrejection', e => relatar(e.reason?.message || e.reason, 'promessa'));
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -829,6 +846,12 @@ const video = $('#video'), overlay = $('#overlay'), octx = overlay.getContext('2
 const statusEl = $('#status');
 let W = innerWidth, H = innerHeight, mode = '3d';
 // ganchos para os recursos extras (pasta recursos/): abas novas, coisas por quadro, desenhos por cima e mãos virtuais
+// cada recurso extra roda "isolado": se falhar, avisa uma vez e o resto do app continua
+const falhasExt = new WeakSet();
+function seguro(f, ...a) {
+  try { return f(...a); }
+  catch (e) { if (!falhasExt.has(f)) { falhasExt.add(f); dispatchEvent(new ErrorEvent('error', { message: 'recurso extra: ' + e.message, filename: (e.stack || '').split('\n')[1] || '', error: e })); } }
+}
 var EXT = { modos: {}, teclas: {}, porQuadro: [], desenhos: [], maosVirtuais: [], precisaRosto: [], precisaObjetos: [] };
 var WIDGETS = {};   // tipos de painel extras (timer, tarefas, calculadora…) registrados pelos recursos
 const setStatus = t => statusEl.textContent = t;
@@ -1990,6 +2013,24 @@ function parseHands(res, vw = video.videoWidth || 1280, vh = video.videoHeight |
     // onde o cursor estava ~2 quadros atrás: é aí que a pinça "clica" (o próprio gesto empurra a mão um pouco)
     m.hist = [...(m.hist || []).slice(-2), { x: m.sx, y: m.sy }];
     m.u = u;
+    // previsão: com a mão andando rápido, o cursor se adianta ~1 quadro na direção do movimento
+    // (esconde o atraso da câmera); parada ou devagar, não muda nada.
+    const dtc = m.dt || 0.033;
+    if (m.cAnt) {
+      const vx = (m.sx - m.cAnt.x) / dtc, vy = (m.sy - m.cAnt.y) / dtc;
+      m.vel = m.vel ? { x: m.vel.x * 0.5 + vx * 0.5, y: m.vel.y * 0.5 + vy * 0.5 } : { x: vx, y: vy };
+    }
+    m.cAnt = { x: m.sx, y: m.sy };
+    const vel = m.vel ? Math.hypot(m.vel.x, m.vel.y) : 0, quanto = Math.min(1, Math.max(0, (vel - 180) / 500));
+    let cx = m.sx, cy = m.sy;
+    if (quanto > 0) { const k = 0.03 * quanto, lim = 22; cx += Math.max(-lim, Math.min(lim, m.vel.x * k)); cy += Math.max(-lim, Math.min(lim, m.vel.y * k)); }
+    // mira magnética: mirando (sem pinça) em cima de um botão, o cursor fica "pesado" — fácil acertar e não escorregar
+    const ant = m.mostrado;
+    if (ant && !pinch) {
+      const alvo = document.elementFromPoint(ant.x, ant.y)?.closest?.(UI_SEL);
+      if (alvo) { cx = ant.x + (cx - ant.x) * 0.45; cy = ant.y + (cy - ant.y) * 0.45; }
+    }
+    m.mostrado = { x: cx, y: cy };
     const dedos = dedosEsticados(pts, mundo);
     const folded = [[8,6],[12,10],[16,14],[20,18]].every(([t, p]) => D(P[t], P[0]) < D(P[p], P[0]) * 1.05);
     const open = dedos.slice(1).every(Boolean) && ratio > 0.6;
@@ -1997,7 +2038,7 @@ function parseHands(res, vw = video.videoWidth || 1280, vh = video.videoHeight |
     if (pinch && !m.pinch) { m.pressT = now; m.pressX = antes.x; m.pressY = antes.y; }
     const tap = !pinch && m.pinch && !m.consumed && now - m.pressT < 350 && Math.hypot(m.sx - m.pressX, m.sy - m.pressY) < 40;
     const h = { key, pts, lm, u, v, mundo, dedos, pinch, justPressed: pinch && !m.pinch, justReleased: !pinch && m.pinch, tap, open,
-                point: { x: m.sx, y: m.sy }, pontoClique: { x: antes.x, y: antes.y }, forca: Math.min(1, Math.max(0, (0.85 - ratio) / (0.85 - PINCA_ENTRA))), fist: folded && !pinch, color: COLORS[key] || COLORS[key.replace(/\d+$/, '')] || '#b9f', consumed: m.consumed };
+                point: { x: m.mostrado.x, y: m.mostrado.y }, pontoClique: { x: antes.x, y: antes.y }, forca: Math.min(1, Math.max(0, (0.85 - ratio) / (0.85 - PINCA_ENTRA))), fist: folded && !pinch, color: COLORS[key] || COLORS[key.replace(/\d+$/, '')] || '#b9f', consumed: m.consumed };
     out.push(h);
     m.ultima = h;
     m.pinch = pinch;
@@ -3992,8 +4033,8 @@ function loop() {
   requestAnimationFrame(loop);
   // janelas novas / levadas para outro monitor às vezes não avisam que mudaram de tamanho ou escala
   if (innerWidth !== W || innerHeight !== H || devicePixelRatio !== dprAtual) resize();
-  if ((mode === 'cap' || EXT.precisaObjetos.some(f => f())) && PRINCIPAL) atualizarDeteccoes();
-  if ((mode === 'rosto' || mode === 'amb' || mode === 'testes' || EXT.modos[mode]?.rosto || EXT.precisaRosto.some(f => f())) && PRINCIPAL) atualizarRosto();
+  if ((mode === 'cap' || EXT.precisaObjetos.some(f => seguro(f))) && PRINCIPAL) atualizarDeteccoes();
+  if ((mode === 'rosto' || mode === 'amb' || mode === 'testes' || EXT.modos[mode]?.rosto || EXT.precisaRosto.some(f => seguro(f))) && PRINCIPAL) atualizarRosto();
   if (mode === 'amb') atualizarAmbiente();
   if (mode === 'cubo') atualizarCubo();
   let novo = false;
@@ -4025,7 +4066,7 @@ function loop() {
   } else if (hands.length && !res && agoraL - ultimoQuadroT > TOLERANCIA_MS) {
     hands = parseHands({ landmarks: [] }); novo = true;    // câmera travou: a mão "congelada" expira
   }
-  const virtuais = EXT.maosVirtuais.flatMap(f => f() || []);
+  const virtuais = EXT.maosVirtuais.flatMap(f => seguro(f) || []);
   const novoReal = novo;
   if (virtuais.length && !novo) {
     // quadro sem detecção nova das mãos: as mãos reais continuam, mas sem repetir "apertou/soltou/toque"
@@ -4045,8 +4086,8 @@ function loop() {
     if (EXT.bloqueado) { /* treino guiado aberto: as abas não reagem às mãos */ }
     else if (mode === '3d') gesture3d(vis); else if (mode === 'panels' || mode === 'cap') gesturePanels(hands);
     else if (mode === 'cubo') gestureCubo(vis); else if (mode === 'testes') testesMao(vis); else if (mode === 'amb') gestureAmb(vis);
-    else EXT.modos[mode]?.gesto?.(vis, hands);
-    for (const f of EXT.porQuadro) f(vis, hands);
+    else if (EXT.modos[mode]?.gesto) seguro(EXT.modos[mode].gesto, vis, hands);
+    for (const f of EXT.porQuadro) seguro(f, vis, hands);
     if (novoReal) lab.quadrosMao++;
   } else if (mode === '3d' && !landmarker && PRINCIPAL) gesture3d([]);
   atualizarExplode(); atualizarBancada();
@@ -4058,8 +4099,8 @@ function loop() {
   if (mode !== '3d') { partLabel.style.display = 'none'; fichaEl.hidden = true; }
   desenharHolo(performance.now(), hands);
   drawHands(hands.concat(virtuais));
-  EXT.modos[mode]?.desenhar?.(octx);
-  for (const f of EXT.desenhos) f(octx);
+  if (EXT.modos[mode]?.desenhar) seguro(EXT.modos[mode].desenhar, octx);
+  for (const f of EXT.desenhos) { octx.save(); seguro(f, octx); octx.restore(); }
   desenharMedida(); desenharNotas(); desenharOndas();
   if (zoomMao?.ativo && zoomMao.ref && PRINCIPAL && mode !== 'pc') {   // mostra a área que o "zoom" está seguindo
     const r = zoomMao.ref, a = toScreen({ x: r.x, y: r.y }), b = toScreen({ x: r.x + r.w, y: r.y + r.h });

@@ -6,7 +6,7 @@ document.head.appendChild(css);
 const esperar = () => window.MNA ? Promise.resolve() : new Promise(r => addEventListener('mna-pronto', r, { once: true }));
 await esperar();
 
-for (const nome of ['icones', 'desenho', 'apresentacao', 'teclado', 'gestos', 'voz', 'postura', 'scanner', 'hud', 'sistema', 'globo', 'fisica', 'paineis-uteis', 'gravar', 'olhar', 'organizar', 'ar', 'libras', 'treino']) {
+for (const nome of ['icones', 'desenho', 'apresentacao', 'teclado', 'gestos', 'voz', 'postura', 'scanner', 'hud', 'sistema', 'globo', 'fisica', 'paineis-uteis', 'gravar', 'olhar', 'organizar', 'ar', 'libras', 'treino', 'criar', 'sobre']) {
   try { await import(`./${nome}.js`); }
   catch (e) { console.error(`[recursos] ${nome}.js não carregou:`, e); }
 }

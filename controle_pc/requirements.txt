@@ -1,6 +1,8 @@
-mediapipe>=0.10.14
-opencv-python
-pyautogui
-numpy
-anthropic
-openai
+# versões testadas juntas (fixas para o projeto se comportar igual em qualquer PC)
+mediapipe==1.2.3
+opencv-python==5.1.0.95
+pyautogui==0.9.54
+numpy==2.5.5
+# análise com IA (opcionais: o app funciona sem elas)
+anthropic==2.14.0
+openai==3.59.0
