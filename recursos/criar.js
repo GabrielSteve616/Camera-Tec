@@ -46,7 +46,8 @@ const MODO = {
     <div class="cr-grade cr-acab">${Object.keys(ACABAMENTOS).map((a, i) => `<button data-a="${a}"${i ? '' : ' class="on"'}>${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>
     <div class="cr-grade cr-acoes"><button id="crDesfazer">↶ Desfazer</button><button id="crRefazer">↷ Refazer</button><button id="crDuplicar">⧉ Duplicar</button>
       <button id="crApagar">🗑️ Apagar</button><button id="crLimpar">🧹 Limpar</button><button id="crVer">🧊 Ver no 3D</button></div>
-    <button id="crExportar" class="cr-largo">⤓ Exportar .obj</button>
+    <div class="secao">Exportar</div>
+    <div class="cr-grade cr-export"><button data-exp="stl" title="Para impressora 3D (milímetros, apoiado na mesa)">🖨️ .stl</button><button data-exp="glb" title="Com cores (Windows, Blender, sites)">⤓ .glb</button><button data-exp="obj" title="Blender e outros programas 3D">⤓ .obj</button></div>
     <small id="crInfo"></small></aside>`,
     `<div id="crLixeira">🗑️ Solte aqui para apagar</div>`],
   gesto, desenhar: quadro, entrar: () => criarCena()
@@ -412,14 +413,12 @@ $('#crVer').onclick = () => {
   const g = copiaAtual(); if (!g.children.length) { M.setStatus('Crie alguma coisa primeiro'); return; }
   M.carregarModelo(g, est.modo === 'esculpir' ? 'escultura' : 'montagem');
 };
-$('#crExportar').onclick = async () => {
+document.querySelectorAll('#crCard [data-exp]').forEach(b => b.onclick = async () => {
   const g = copiaAtual(); if (!g.children.length) { M.setStatus('Crie alguma coisa primeiro'); return; }
-  const { OBJExporter } = await import('three/addons/exporters/OBJExporter.js');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([new OBJExporter().parse(g)], { type: 'text/plain' }));
-  a.download = (est.modo === 'esculpir' ? 'escultura' : 'montagem') + '.obj';
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  M.setStatus('Arquivo .obj salvo em Downloads');
-};
+  try {
+    const { exportar } = await import('./util3d.js');
+    M.setStatus(await exportar(g, est.modo === 'esculpir' ? 'escultura' : 'montagem', b.dataset.exp));
+  } catch (e) { M.setStatus('Não deu para exportar: ' + e.message); }
+});
 window.MNA.criar = { get estado() { return { modo: est.modo, pecas: pecas?.children.length || 0, sel: est.sel?.userData.forma || null, segura: Object.keys(est.segura) }; },
   set modo(m) { est.modo = m; aplicarModo(); }, set ferramenta(f) { est.ferr = f; }, get argila() { return argila; }, get camera() { return cam; } };

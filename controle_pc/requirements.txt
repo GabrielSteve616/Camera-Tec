@@ -3,6 +3,9 @@ mediapipe==1.2.3
 opencv-python==5.1.0.95
 pyautogui==0.9.54
 numpy==2.5.5
+# modo aplicativo (ícone perto do relógio, sem janela preta)
+pystray==0.19.5
+Pillow==13.0.0
 # análise com IA (opcionais: o app funciona sem elas)
 anthropic==2.14.0
 openai==3.59.0

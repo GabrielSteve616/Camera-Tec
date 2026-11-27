@@ -259,6 +259,7 @@
   .pc-title{font-size:18px;font-weight:700;margin-bottom:12px}
   #pcGesto{font-size:30px;font-weight:700;color:var(--accent);min-height:40px}
   #pcAviso{min-height:22px;color:var(--accent2);font-weight:600}
+  #pcPerfil{min-height:18px;font-size:13px;color:var(--accent)}
   #pcDica{color:var(--muted);font-size:14px;line-height:1.5}
   #tutorial{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,5,10,.72);backdrop-filter:blur(6px)}
   #tutorial[hidden]{display:none}
@@ -638,6 +639,7 @@
     <li><span>✊</span><div><b>Punho</b>agarra e move a janela · solte na borda para encaixar</div></li>
     <li><span>🤘</span><div><b>Chifres (indicador + mínimo) e gire a mão</b>volume, como um botão de som</div></li>
     <li><span>👍</span><div><b>Joinha segurado</b>tocar / pausar a música</div></li>
+    <li><span>🎯</span><div><b>Cada programa do seu jeito</b>PowerPoint: 3 dedos passam slide · Spotify: troca a música · YouTube/VLC: avança e volta · Excel: troca a planilha</div></li>
     <li><span>🤙</span><div><b>Polegar + mínimo 1s</b>pausa</div></li>
   </ul>
   <footer><button id="abrirGuia">📖 Guia rápido</button><small>Pinça em qualquer botão = clicar · Tecla <kbd>H</kbd> abre/fecha</small></footer>
@@ -646,6 +648,7 @@
   <div class="pc-title">🖥️ Controlando o computador</div>
   <div id="pcGesto">Ligando o controle…</div>
   <div id="pcAviso"></div>
+  <div id="pcPerfil" title="Os gestos se adaptam ao programa que está na frente"></div>
   <p id="pcDica">A câmera agora está com o controle do PC (janelinha no canto da tela).<br>
      Pode trocar de janela à vontade — o controle continua funcionando.</p>
   <div id="pcAjustes">
@@ -660,6 +663,11 @@
       <small id="cliqueDica"></small>
     </div>
     <small>Vale na hora, mesmo com o controle ligado.</small>
+    <div class="tipo-clique">
+      <span>Gestos por programa</span>
+      <div class="seg" id="cfg-perfis"><button data-perfis="1" title="PowerPoint: 3 dedos passam slide · Spotify: troca de música · YouTube: avança 10 s…">🎯 Ligado</button><button data-perfis="0">Sempre igual</button></div>
+      <small>Com 3 dedos deslizando e o joinha, cada programa faz a coisa certa: slides no PowerPoint, músicas no Spotify, vídeo no YouTube/VLC, planilhas no Excel.</small>
+    </div>
   </div>
   <button id="pcVoltar">Voltar para o Objeto 3D</button>
 </div>
@@ -1940,7 +1948,7 @@ const visivel = h => h.point.x > -30 && h.point.x < W + 30 && h.point.y > -30 &&
       ~0,18 s em vez de sumir — arrastes e cubo não soltam sozinhos.
    4) Pinça e punho medidos em 3D (worldLandmarks): funcionam com a mão de lado ou apontando para a câmera. */
 const TOLERANCIA_MS = 180;
-const PINCA_ENTRA = 0.4, PINCA_SAI = 0.55;   // distância polegar–indicador / tamanho da mão (antes 0,30 e 0,45)
+let PINCA_ENTRA = 0.4, PINCA_SAI = 0.55;   // distância polegar–indicador / tamanho da mão (antes 0,30 e 0,45)
 const alfaEuro = (dt, corte) => 1 / (1 + 1 / (2 * Math.PI * corte * dt));
 function euro(f, x, dt, minCorte, beta) {
   if (f.x == null) { f.x = x; f.dx = 0; return x; }
@@ -4351,6 +4359,7 @@ async function entrarPc() {
     if (s.rodando) {
       viuRodando = true;
       pcMostrar(s.ativo === false ? 'PAUSADO' : (s.gesto || 'Ligando o controle…'), s.aviso || '');
+      $('#pcPerfil').textContent = s.perfil ? '🎯 ' + s.perfil : '';
       if (s.fps) setStatus(`Câmera com o controle do PC · ${s.fps} fps${s.fps < 20 ? ' (mais luz ajuda a câmera a ir mais rápido)' : ''}`);
     } else if (viuRodando && mode === 'pc') {
       setMode('3d');                       // fechou a janelinha / apertou Q: volta para o 3D
@@ -4386,14 +4395,19 @@ async function carregarAjustes() {
     const c = await api('config');
     mostrarClique(c.clique || 'dois_dedos');
     iaEscolhida = c.ia === 'claude' ? 'claude' : 'chatgpt'; marcarIA();
+    perfisLigados = c.perfis !== false; marcarPerfis();
   } catch {}
 }
+let perfisLigados = true;
+function marcarPerfis() { document.querySelectorAll('[data-perfis]').forEach(b => b.classList.toggle('on', (b.dataset.perfis === '1') === perfisLigados)); }
+document.querySelectorAll('[data-perfis]').forEach(b => b.onclick = () => { perfisLigados = b.dataset.perfis === '1'; marcarPerfis(); salvarAjustes(); });
+marcarPerfis();
 let cfgTimer = null;
 function salvarAjustes() {
   clearTimeout(cfgTimer);
   cfgTimer = setTimeout(() => fetch('/api/pc/config', {
     method: 'POST', headers: { 'X-Maos-No-Ar': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clique: tipoClique, ia: iaEscolhida })
+    body: JSON.stringify({ clique: tipoClique, ia: iaEscolhida, perfis: perfisLigados })
   }).catch(() => {}), 200);
 }
 document.querySelectorAll('[data-clique]').forEach(b => b.onclick = () => { mostrarClique(b.dataset.clique); salvarAjustes(); });
@@ -4555,6 +4569,13 @@ window.MNA = {
   alvoUi, iniciarRosto, createPanel, savePanels, capturar, imagemComoModelo, direitaBarra, iniciarDetector,
   get deteccoes() { return deteccoes; }, get modelo3d() { return holder.children[0]; }, renderer, camera3d: camera, holder,
   get explodido() { return ex.v; }, tocarSom, onda,
+  // quanto as peças estão abertas (0 = montado, 1 = aberto) — usado pelo modo colaborativo
+  get explodeAlvo() { return ex.target; }, set explodeAlvo(v) { ex.target = THREE.MathUtils.clamp(+v || 0, 0, 1); },
+  UI_SEL, carregarArquivo: loadFile,
+  // sensibilidade da pinça por pessoa (1 = padrão · maior = clica com os dedos mais afastados)
+  set sensibilidadePinca(k) { k = THREE.MathUtils.clamp(+k || 1, 0.7, 1.4); PINCA_ENTRA = 0.4 * k; PINCA_SAI = 0.55 * k; },
+  // lê o texto de uma imagem/canvas (português, Tesseract — offline se o modo offline estiver pronto)
+  async ocr(imagem) { const w = await carregarOCR(); return (await w.recognize(imagem)).data.text; },
   bloquearGestos(v) { EXT.bloqueado = !!v; },
   set arAtivo(v) { EXT.arAtivo = !!v; if (!v) resetView(); }, setExplode, resetView,
   // mostra um objeto 3D na aba Objeto 3D (ex.: o rosto escaneado), como se fosse um arquivo aberto

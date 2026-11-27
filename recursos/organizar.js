@@ -32,5 +32,5 @@ function pasta(chave, titulo, itens, antesDe) {
 const principais = ['3d', 'panels', 'cap', 'rosto', 'desenho', 'apres', 'gestos', 'sistema', 'pc'];
 const depoisDoModo = bar.querySelector('.group');   // o 1º grupo de botões da aba vem logo depois da lista de abas
 for (const id of principais) { const b = btn(id); if (b) bar.insertBefore(b, depoisDoModo); }
-pasta('extras', 'Mais funções', ['amb', 'cubo', 'testes', 'globo', 'fisica'], depoisDoModo);
-pasta('visual', 'Mais opções', ['toggleHolo', 'hudBotao', 'outraTela', 'fotoBotao'], document.getElementById('ajuda'));
+pasta('extras', 'Mais funções', ['jogos', 'amb', 'cubo', 'testes', 'globo', 'fisica'], depoisDoModo);
+pasta('visual', 'Mais opções', ['colabBotao', 'tutorialBotao', 'toggleHolo', 'hudBotao', 'outraTela', 'fotoBotao'], document.getElementById('ajuda'));

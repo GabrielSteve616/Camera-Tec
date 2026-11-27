@@ -33,6 +33,8 @@ import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
+import perfis
+
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
              "hand_landmarker/float16/1/hand_landmarker.task")
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hand_landmarker.task")
@@ -57,7 +59,8 @@ TODOS_MONITORES = True  # True = a mão cobre todos os monitores; False = só o 
 # ---------- ajustes que a página (aba Computador) pode mudar: config.json ----------
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 # valores já afinados: cursor ágil (a mão cobre ~60% da imagem), pouco atraso e clique fácil
-CONFIG_PADRAO = {"velocidade": 1.2, "suavidade": 0.35, "pinca": 1.3, "clique": "dois_dedos", "ia": "chatgpt"}
+CONFIG_PADRAO = {"velocidade": 1.2, "suavidade": 0.35, "pinca": 1.3, "clique": "dois_dedos", "ia": "chatgpt", "perfis": True}
+PERFIS_LIGADOS = True   # gestos que mudam conforme o programa aberto (perfis.py)
 TIPOS_CLIQUE = ("dois_dedos", "arminha", "pinca", "parar")
 CLIQUE = "dois_dedos"
 ARMA_ON, ARMA_OFF = 0.30, 0.42   # polegar encostado na lateral do indicador
@@ -80,7 +83,7 @@ def ler_config():
 
 def aplicar_config():
     """Relê config.json quando ele muda (dá para ajustar com o programa rodando)."""
-    global MARGEM, PINCA_ON, PINCA_OFF, ARMA_ON, ARMA_OFF, JUNTOS_ON, JUNTOS_OFF, CLIQUE, _config_mtime
+    global MARGEM, PINCA_ON, PINCA_OFF, ARMA_ON, ARMA_OFF, JUNTOS_ON, JUNTOS_OFF, CLIQUE, _config_mtime, PERFIS_LIGADOS
     try:
         mt = os.path.getmtime(CONFIG_PATH)
     except OSError:
@@ -96,6 +99,7 @@ def aplicar_config():
     ARMA_ON, ARMA_OFF = 0.30 * p, 0.42 * p
     JUNTOS_ON, JUNTOS_OFF = 0.28 * p, 0.40 * p
     CLIQUE = c["clique"] if c.get("clique") in TIPOS_CLIQUE else "dois_dedos"
+    PERFIS_LIGADOS = c.get("perfis") is not False
     s = min(max(float(c["suavidade"]), 0.0), 1.0)
     FILTRO["min_cutoff"] = 2.5 - 2.2 * s        # mais suave = menos tremido (e um pouco mais lento)
 
@@ -282,9 +286,18 @@ class Controle:
         self.vol_ang = None
         self.midia_t, self.midia_feito = None, False
         self.msg, self.msg_t = "", 0
+        self.perfis = perfis.Detector()
 
     def aviso(self, t):
         self.msg, self.msg_t = t, time.time()
+
+    def gesto_do_programa(self, gesto):
+        """Faz o gesto do jeito do programa aberto (PowerPoint, Spotify...) — ou o padrão."""
+        perfil = self.perfis.atual() if PERFIS_LIGADOS else None
+        teclas, aviso = perfis.acao(perfil, gesto)
+        if all(t in perfis.TECLAS_OK for t in teclas):   # só teclas da lista fixa
+            pyautogui.hotkey(*teclas) if len(teclas) > 1 else pyautogui.press(teclas[0])
+        self.aviso(aviso)
 
     # ---- troca de pose com "debounce" ----
     def atualizar_pose(self, nova):
@@ -496,10 +509,8 @@ class Controle:
 
         elif self.pose == "abas":
             s = self.deslizar(palma_x, PASSO_ABA)
-            if s > 0:
-                pyautogui.hotkey("ctrl", "tab"); self.aviso("proxima aba >")
-            elif s < 0:
-                pyautogui.hotkey("ctrl", "shift", "tab"); self.aviso("< aba anterior")
+            if s:
+                self.gesto_do_programa("deslizar_dir" if s > 0 else "deslizar_esq")
 
         elif self.pose == "janelas":
             if not self.alt_preso:
@@ -531,7 +542,7 @@ class Controle:
             self.midia_t = self.midia_t or time.time()
             self.progresso = min(1.0, (time.time() - self.midia_t) / TEMPO_MIDIA)
             if self.progresso >= 1 and not self.midia_feito:
-                pyautogui.press("playpause"); self.midia_feito = True; self.aviso("tocar / pausar")
+                self.gesto_do_programa("joinha"); self.midia_feito = True
 
         elif self.pose == "punho":
             if self.agarrada is None:
@@ -723,7 +734,10 @@ def rodar(parar=None, estado=None):
                 ctl.sem_mao()
 
             estado.update(mao=bool(lm), ativo=ctl.ativo, gesto=NOMES.get(ctl.pose, "sem mão") if lm else "sem mão",
-                          aviso=ctl.msg if time.time() - ctl.msg_t < 1.5 else "")
+                          aviso=ctl.msg if time.time() - ctl.msg_t < 1.5 else "",
+                          perfil=ctl.perfis.descricao() if PERFIS_LIGADOS else "")
+            if not lm:
+                ctl.perfis.atual()        # mesmo sem mão, mostra qual programa está na frente
             desenhar(frame, lm, ctl, legenda)
             fh, fw = frame.shape[:2]
             cv2.putText(frame, f"{fps} fps", (fw - 110, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7,

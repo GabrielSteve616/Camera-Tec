@@ -11,7 +11,8 @@ M.registrarModo('desenho', {
     <button id="deDesfazer"><i>${M.icone('desfazer')}</i><span>Desfazer</span></button>
     <button id="deLimpar"><i>${M.icone('limpar')}</i><span>Limpar tudo</span></button>
     <button id="deSalvar"><i>${M.icone('salvar')}</i><span>Salvar imagem</span></button>
-    <button id="dePainel"><i>${M.icone('fixar')}</i><span>Mandar p/ painel</span></button></div>`,
+    <button id="dePainel"><i>${M.icone('fixar')}</i><span>Mandar p/ painel</span></button>
+    <button id="deLer"><i>🔤</i><span>Escrita → texto</span></button></div>`,
   ajuda: `<ul class="cmds"><li><span>👌</span><div><b>Pinça e mova</b>desenha com a cor escolhida</div></li>
     <li><span>✊</span><div><b>Mão fechada esfregando</b>apaga por onde passa, como uma borracha</div></li>
     <li><span>🎨</span><div><b>Paleta no topo</b>pinça numa cor ou espessura para trocar</div></li>
@@ -25,14 +26,100 @@ M.registrarModo('desenho', {
       ${LARGURAS.map((l, i) => `<button class="larg${i === 1 ? ' on' : ''}" data-larg="${l}" title="Espessura"><b style="width:${l}px;height:${l}px"></b></button>`).join('')}
       <span class="sep"></span>
       <button id="deBorracha" title="Borracha (a pinça apaga)">🩹</button>
+      <button id="deFormas" title="Formas perfeitas: círculo, retângulo, triângulo e reta saem certinhos">✨</button>
     </div>`
   ],
   gesto, desenhar: desenharCursor, entrar: () => { redesenhar(); }
 });
 
 const cv = document.getElementById('quadroAr'), g = cv.getContext('2d');
-const est = { cor: CORES[0], larg: LARGURAS[1], borracha: false, tracos: [], atuais: {}, aberta: {} };
+const est = { cor: CORES[0], larg: LARGURAS[1], borracha: false, formas: false, tracos: [], atuais: {}, aberta: {} };
 try { est.tracos = JSON.parse(localStorage.getItem(CHAVE)) || []; } catch {}
+try { est.formas = localStorage.getItem('maos-desenho-formas') === '1'; } catch {}
+
+// ---- formas perfeitas: reconhece reta, círculo/elipse, triângulo, retângulo e linha quebrada ----
+const dd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function rdp(p, eps) {   // simplificação Ramer–Douglas–Peucker (acha os "cantos")
+  if (p.length < 3) return p.slice();
+  const [a, b] = [p[0], p[p.length - 1]], L = dd(a, b) || 1e-9;
+  let maxD = 0, idx = 0;
+  for (let i = 1; i < p.length - 1; i++) {
+    const d = Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / L;
+    if (d > maxD) { maxD = d; idx = i; }
+  }
+  if (maxD <= eps) return [a, b];
+  return rdp(p.slice(0, idx + 1), eps).slice(0, -1).concat(rdp(p.slice(idx), eps));
+}
+// cantos de um traço fechado: divide no ponto mais longe do início (o RDP não funciona com início = fim)
+// e depois tira "cantos" que estão no meio de um lado (quando a pessoa começou a desenhar no meio do lado)
+function cantosFechado(px, eps) {
+  let longe = 0, md = 0;
+  px.forEach((p, i) => { const d = dd(p, px[0]); if (d > md) { md = d; longe = i; } });
+  const anel = px.concat([px[0]]);
+  const v = rdp(anel.slice(0, longe + 1), eps).slice(0, -1).concat(rdp(anel.slice(longe), eps).slice(0, -1));
+  for (let mudou = true; mudou && v.length > 3;) {
+    mudou = false;
+    for (let i = 0; i < v.length; i++) {
+      const a = v[(i + v.length - 1) % v.length], b = v[(i + 1) % v.length], p = v[i], L = dd(a, b) || 1e-9;
+      const d = Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / L;
+      if (d < eps) { v.splice(i, 1); mudou = true; break; }
+    }
+  }
+  return v;
+}
+function densificar(v, fechado) {   // muitos pontos em cada lado: o desenho suave não arredonda os cantos
+  const out = [], n = v.length, lados = fechado ? n : n - 1;
+  for (let i = 0; i < lados; i++) {
+    const a = v[i], b = v[(i + 1) % n], k = Math.max(2, Math.round(dd(a, b) / 6));
+    for (let j = 0; j < k; j++) out.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]);
+  }
+  out.push(fechado ? v[0] : v[n - 1]);
+  return out;
+}
+export function reconhecer(px) {   // px: pontos em pixels → { forma, pts } ou null
+  if (px.length < 5) return null;
+  let L = 0; for (let i = 1; i < px.length; i++) L += dd(px[i - 1], px[i]);
+  const xs = px.map(p => p[0]), ys = px.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const diag = Math.hypot(x1 - x0, y1 - y0);
+  if (L < 40 || diag < 25) return null;
+  const corda = dd(px[0], px[px.length - 1]);
+  if (corda / L > 0.94) return { forma: 'reta', pts: densificar([px[0], px[px.length - 1]], false) };
+  const fechado = corda < Math.max(28, L * 0.2);
+  if (fechado) {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 || 1, ry = (y1 - y0) / 2 || 1;
+    const err = px.map(([x, y]) => Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1));
+    const medio = err.reduce((s, e) => s + e, 0) / err.length;
+    const v = cantosFechado(px, diag * 0.07);
+    // poucos cantos bem marcados = polígono; curva redondinha = círculo/elipse
+    if (v.length === 3) return { forma: 'triângulo', pts: densificar(v, true) };
+    if (v.length === 4) {
+      // retângulo "de pé" (lados quase na horizontal/vertical) vira o retângulo exato da caixa
+      const ang = Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]) % (Math.PI / 2);
+      const reto = Math.min(Math.abs(ang), Math.PI / 2 - Math.abs(ang)) < 0.22;
+      const q = reto ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] : v;
+      return { forma: Math.abs((x1 - x0) - (y1 - y0)) < 0.12 * diag && reto ? 'quadrado' : 'retângulo', pts: densificar(q, true) };
+    }
+    if (medio < 0.13) {
+      const redondo = Math.abs(rx - ry) / Math.max(rx, ry) < 0.15, r = (rx + ry) / 2;
+      const e = [];
+      for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2; e.push([cx + Math.cos(a) * (redondo ? r : rx), cy + Math.sin(a) * (redondo ? r : ry)]); }
+      return { forma: redondo ? 'círculo' : 'elipse', pts: e };
+    }
+    if (v.length >= 5 && v.length <= 6) return { forma: 'polígono', pts: densificar(v, true) };
+    return null;
+  }
+  const v = rdp(px, diag * 0.04);
+  if (v.length <= 5) return { forma: 'linha', pts: densificar(v, false) };
+  return null;
+}
+function perfeitar(t) {
+  const r = reconhecer(t.pts.map(([x, y]) => [x * M.W, y * M.H]));
+  if (!r) return;
+  t.pts = r.pts.map(([x, y]) => [+(x / M.W).toFixed(4), +(y / M.H).toFixed(4)]);
+  t.forma = r.forma;
+  M.setStatus('✨ ' + r.forma[0].toUpperCase() + r.forma.slice(1));
+}
 
 // ---- desenho ----
 function ajustarTamanho() {
@@ -99,7 +186,11 @@ function adicionarPonto(chave, x, y, borracha) {
 function terminar(chave) {
   const t = est.atuais[chave]; if (!t) return;
   delete est.atuais[chave];
-  if (t.pts.length) { est.tracos.push(t); salvar(); }
+  if (!t.pts.length) return;
+  if (est.formas && !t.borracha) perfeitar(t);
+  est.tracos.push(t); salvar();
+  if (est.formas && !t.borracha) redesenhar();
+  window.MNA.desenho?.aoTraco?.(t);      // modo colaborativo manda o traço para a outra pessoa
 }
 
 // ---- gestos: pinça desenha, mão aberta apaga ----
@@ -153,6 +244,38 @@ barra.querySelectorAll('[data-larg]').forEach(b => b.onclick = () => {
   barra.querySelectorAll('[data-larg]').forEach(x => x.classList.toggle('on', x === b));
 });
 document.getElementById('deBorracha').onclick = e => { est.borracha = !est.borracha; e.currentTarget.classList.toggle('on', est.borracha); };
+const bFormas = document.getElementById('deFormas');
+bFormas.classList.toggle('on', est.formas);
+bFormas.onclick = () => {
+  est.formas = !est.formas; bFormas.classList.toggle('on', est.formas);
+  try { localStorage.setItem('maos-desenho-formas', est.formas ? '1' : '0'); } catch {}
+  M.setStatus(est.formas ? '✨ Formas perfeitas: desenhe um círculo, retângulo, triângulo ou reta e solte' : 'Formas perfeitas desligado (traço livre)');
+};
+// escrita à mão no ar → texto digitado (leitor de texto em português)
+document.getElementById('deLer').onclick = async () => {
+  if (!est.tracos.length) return M.setStatus('Escreva alguma coisa no ar primeiro (letras grandes ajudam)');
+  M.setStatus('🔤 Lendo a sua escrita…');
+  // traço escuro em fundo branco, com margem: é assim que o leitor de texto lê melhor
+  const c = document.createElement('canvas'), esc = Math.min(1, 1600 / M.W);
+  c.width = Math.round(M.W * esc); c.height = Math.round(M.H * esc);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.strokeStyle = '#000'; x.lineCap = x.lineJoin = 'round';
+  for (const t of est.tracos) {
+    if (t.borracha) continue;
+    x.lineWidth = Math.max(6, t.larg) * esc; x.beginPath();
+    t.pts.forEach(([px, py], i) => i ? x.lineTo(px * c.width, py * c.height) : x.moveTo(px * c.width, py * c.height));
+    x.stroke();
+  }
+  try {
+    const texto = (await M.ocr(c)).replace(/\s+\n/g, '\n').trim();
+    if (!texto) return M.setStatus('Não consegui ler — escreva com letras de forma, grandes e separadas');
+    try { await navigator.clipboard.writeText(texto); } catch {}
+    M.createPanel({ x: M.W / 2 - 180, y: 90, w: 360, h: 200, title: 'Texto da escrita', tipo: 'nota', text: texto });
+    M.savePanels();
+    M.setStatus(`🔤 Li: "${texto.slice(0, 60)}" — virou uma nota (aba Painéis) e foi copiado`);
+  } catch (e) { M.setStatus('Não deu para ler a escrita: ' + e.message); }
+};
 document.getElementById('deDesfazer').onclick = () => { est.tracos.pop(); redesenhar(); salvar(); };
 let limparArmado = 0;
 document.getElementById('deLimpar').onclick = e => {
@@ -182,4 +305,7 @@ document.getElementById('dePainel').onclick = () => {
 };
 
 // atalhos para outros recursos (voz / gestos personalizados)
-window.MNA.desenho = { limpar: () => { est.tracos = []; redesenhar(); salvar(); }, desfazer: () => document.getElementById('deDesfazer').click() };
+window.MNA.desenho = { limpar: () => { est.tracos = []; redesenhar(); salvar(); }, desfazer: () => document.getElementById('deDesfazer').click(),
+  // modo colaborativo: traço que veio da outra pessoa
+  adicionar(t) { if (!t || !Array.isArray(t.pts)) return; est.tracos.push(t); if (M.mode === 'desenho') { ajustarTamanho(); desenharTraco(t); } salvar(); },
+  aoTraco: null, reconhecer };

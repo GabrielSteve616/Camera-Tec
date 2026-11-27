@@ -59,7 +59,11 @@ def parar():
 
 import re  # noqa: E402
 import time  # noqa: E402
+import urllib.parse  # noqa: E402
+import colab  # noqa: E402
 import registro  # noqa: E402
+
+COLAB = colab.Colab()
 
 log = registro.obter("servidor")
 # o servidor só responde a pedidos feitos para estes nomes: bloqueia o ataque em que um site
@@ -192,6 +196,17 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/sistema"):
             import sistema
             return self.responder(sistema.resumo())
+        if self.path.startswith("/api/perfis"):
+            import perfis
+            return self.responder(perfis.listar())
+        if caminho == "/api/colab/estado":
+            return self.responder(COLAB.estado())
+        if caminho == "/api/colab/eventos":
+            args = dict(p.split("=", 1) for p in consulta.split("&") if "=" in p)
+            try:
+                return self.responder(COLAB.eventos(int(args.get("desde", "0")), urllib.parse.unquote(args.get("quem", ""))))
+            except ValueError as e:
+                return self.responder({"erro": str(e)})
         if self.path.startswith("/api/casa"):
             import casa
             try:
@@ -262,6 +277,10 @@ class Handler(SimpleHTTPRequestHandler):
                         if novo[k] not in ("chatgpt", "claude"):
                             raise ValueError("IA inválida")
                         cfg[k] = novo[k]
+                    elif k == "perfis":
+                        if not isinstance(novo[k], bool):
+                            raise ValueError("perfis: true ou false")
+                        cfg[k] = novo[k]
                     else:
                         cfg[k] = float(novo[k])
                 with open(controle_mao.CONFIG_PATH, "w", encoding="utf-8") as f:
@@ -296,6 +315,27 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.responder({"ok": True, "feito": feito})
             except (ValueError, TypeError) as e:
                 return self.responder({"ok": False, "erro": str(e)})
+        if self.path.startswith("/api/colab/"):
+            # modo colaborativo (colab.py): criar sala, entrar, sair, mandar eventos
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n > 80_000:
+                    return self.send_error(413)
+                p = json.loads(self.rfile.read(n) or b"{}")
+                if self.path == "/api/colab/criar":
+                    return self.responder(COLAB.criar())
+                if self.path == "/api/colab/sair":
+                    return self.responder(COLAB.sair())
+                if self.path == "/api/colab/entrar":
+                    return self.responder(COLAB.entrar(p.get("endereco", ""), p.get("codigo", "")))
+                if self.path == "/api/colab/enviar":
+                    return self.responder(COLAB.enviar(p.get("de", "?"), p.get("tipo", ""), p.get("dados")))
+            except (ValueError, TypeError) as e:
+                return self.responder({"erro": str(e)})
+            except OSError as e:   # porta da sala ocupada etc.
+                log.warning("modo colaborativo: %s", e)
+                return self.responder({"erro": "não deu para abrir a sala nesta rede: " + str(e)[:120]})
+            return self.send_error(404)
         if self.path == "/api/pc/stop":
             parar()
             return self.responder({"rodando": rodando()})
@@ -316,15 +356,28 @@ def main():
         if "--sem-navegador" not in sys.argv:
             webbrowser.open(url)
         return
-    print(f"Mãos no Ar rodando em {url}  (feche esta janela para encerrar)")
+    log.info("servidor iniciado em %s%s", url, " (modo aplicativo)" if "--bandeja" in sys.argv else "")
     if "--sem-navegador" not in sys.argv:
         webbrowser.open(url)
+    if "--bandeja" in sys.argv:
+        # modo aplicativo: servidor numa thread, ícone perto do relógio na principal ("Sair" encerra tudo)
+        try:
+            import bandeja
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            bandeja.rodar(url, srv.shutdown)
+            parar()
+            COLAB.sair()
+            return
+        except ImportError:
+            log.warning("pystray não instalado: rodando sem o ícone da bandeja")
+    print(f"Mãos no Ar rodando em {url}  (feche esta janela para encerrar)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         parar()
+        COLAB.sair()
 
 
 if __name__ == "__main__":

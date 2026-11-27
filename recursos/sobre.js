@@ -1,6 +1,6 @@
 // ============ Versão e tela "Sobre" ============
 const M = window.MNA;
-export const VERSAO = '2.1.0';
+export const VERSAO = '2.2.0';
 M.versao = VERSAO;
 
 const caixa = document.createElement('div');
